@@ -18,6 +18,9 @@ import {
   Loader2,
   Layers,
   GripVertical,
+  ArrowUpDown,
+  Hash,
+  Plus,
 } from 'lucide-vue-next'
 import PerspectiveEditor from '../components/PerspectiveEditor.vue'
 
@@ -32,6 +35,24 @@ const errorMsg = ref('')
 // Pengaturan ekspor PDF
 const exportPaper = ref('a4') // 'a4' | 'f4' | 'auto'
 const exportMarginMm = ref(6)
+
+// State fitur Penomoran Halaman
+const enablePageNumbers = ref(false)
+let nextRuleId = 1
+const numberingRules = ref([
+  {
+    id: nextRuleId++,
+    from: 1,
+    to: 10,
+    startNum: 1,
+    format: 'arabic', // 'arabic' | 'roman-lower' | 'roman-upper'
+    posV: 'bottom', // 'top' | 'bottom'
+    posH: 'center', // 'left' | 'center' | 'right'
+    font: 'times', // 'times' | 'helvetica' | 'courier'
+    fontSize: 11,
+    marginMm: 10,
+  },
+])
 
 // State modal koreksi perspektif
 const editingPageId = ref(null)
@@ -51,6 +72,99 @@ const allSelected = computed(
 const editingPage = computed(() =>
   pages.value.find((p) => p.id === editingPageId.value) || null
 )
+
+// Helper: konversi angka ke Romawi
+const toRoman = (num, isUpper = false) => {
+  const n = Math.max(1, Math.floor(num))
+  const map = [
+    [1000, 'm'],
+    [900, 'cm'],
+    [500, 'd'],
+    [400, 'cd'],
+    [100, 'c'],
+    [90, 'xc'],
+    [50, 'l'],
+    [40, 'xl'],
+    [10, 'x'],
+    [9, 'ix'],
+    [5, 'v'],
+    [4, 'iv'],
+    [1, 'i'],
+  ]
+  let remaining = n
+  let out = ''
+  for (const [val, sym] of map) {
+    while (remaining >= val) {
+      out += sym
+      remaining -= val
+    }
+  }
+  return isUpper ? out.toUpperCase() : out
+}
+
+const formatPageNumber = (num, format) => {
+  if (format === 'roman-lower') return toRoman(num, false)
+  if (format === 'roman-upper') return toRoman(num, true)
+  return String(num)
+}
+
+// Cari aturan penomoran yang berlaku untuk urutan halaman ke-N (1-based)
+const getNumberInfoForPage = (oneBasedIndex) => {
+  if (!enablePageNumbers.value) return null
+  for (const rule of numberingRules.value) {
+    const from = Math.max(1, Number(rule.from) || 1)
+    const to = Math.max(from, Number(rule.to) || from)
+    if (oneBasedIndex >= from && oneBasedIndex <= to) {
+      const startNum = Math.max(1, Number(rule.startNum) || 1)
+      const actualNum = startNum + (oneBasedIndex - from)
+      return {
+        text: formatPageNumber(actualNum, rule.format),
+        posV: rule.posV,
+        posH: rule.posH,
+        font: rule.font,
+        fontSize: Math.max(6, Math.min(36, Number(rule.fontSize) || 11)),
+        marginMm: Math.max(2, Math.min(40, Number(rule.marginMm) || 10)),
+      }
+    }
+  }
+  return null
+}
+
+// Map preview nomor halaman untuk kartu thumbnail (berdasarkan halaman yang dicentang)
+const previewNumberMap = computed(() => {
+  const map = new Map()
+  if (!enablePageNumbers.value) return map
+  let seq = 1
+  for (const p of pages.value) {
+    if (!p.selected) continue
+    const info = getNumberInfoForPage(seq)
+    if (info) map.set(p.id, info)
+    seq++
+  }
+  return map
+})
+
+const addNumberingRule = () => {
+  const lastRule = numberingRules.value[numberingRules.value.length - 1]
+  const nextFrom = lastRule ? (Number(lastRule.to) || 0) + 1 : 1
+  const total = Math.max(nextFrom, selectedPages.value.length || pages.value.length || nextFrom)
+  numberingRules.value.push({
+    id: nextRuleId++,
+    from: nextFrom,
+    to: total,
+    startNum: 1,
+    format: 'arabic',
+    posV: 'bottom',
+    posH: 'center',
+    font: 'times',
+    fontSize: 11,
+    marginMm: 10,
+  })
+}
+
+const removeNumberingRule = (id) => {
+  numberingRules.value = numberingRules.value.filter((r) => r.id !== id)
+}
 
 // Helper: baca ukuran gambar dari dataUrl
 const loadImageMeta = (dataUrl) =>
@@ -237,6 +351,12 @@ const movePage = (index, direction) => {
   pages.value = arr
 }
 
+// Reverse urutan seluruh halaman (belakang jadi depan)
+const reversePages = () => {
+  if (pages.value.length < 2) return
+  pages.value = [...pages.value].reverse()
+}
+
 // Drag & Drop handlers
 const onDragStart = (index, event) => {
   draggedIndex.value = index
@@ -340,7 +460,19 @@ const getRotatedCanvasDataUrl = async (page) => {
   }
 }
 
-// Ekspor PDF gabungan dari halaman yang dicentang
+// Helper class posisi badge preview nomor halaman di thumbnail
+const getPreviewBadgeClass = (info) => {
+  const v = info.posV === 'top' ? 'top-2' : 'bottom-2'
+  const h =
+    info.posH === 'left'
+      ? 'left-2'
+      : info.posH === 'right'
+        ? 'right-2'
+        : 'left-1/2 -translate-x-1/2'
+  return `${v} ${h}`
+}
+
+// Ekspor PDF gabungan dari halaman yang dicentang (+ nomor halaman jika aktif)
 const exportPdf = async () => {
   if (!selectedPages.value.length) return
   isLoading.value = true
@@ -390,6 +522,29 @@ const exportPdf = async () => {
       const y = (pageH - drawH) / 2
 
       doc.addImage(dataUrl, 'PNG', x, y, drawW, drawH)
+
+      // Gambar nomor halaman sesuai aturan yang cocok
+      const numInfo = getNumberInfoForPage(i + 1)
+      if (numInfo) {
+        doc.setFont(numInfo.font, 'normal')
+        doc.setFontSize(numInfo.fontSize)
+        doc.setTextColor(15, 23, 42)
+
+        const sidePad = Math.max(10, numInfo.marginMm)
+        const textX =
+          numInfo.posH === 'left'
+            ? sidePad
+            : numInfo.posH === 'right'
+              ? pageW - sidePad
+              : pageW / 2
+        const textY =
+          numInfo.posV === 'top' ? numInfo.marginMm : pageH - numInfo.marginMm
+
+        doc.text(numInfo.text, textX, textY, {
+          align: numInfo.posH,
+          baseline: numInfo.posV === 'top' ? 'top' : 'bottom',
+        })
+      }
     }
 
     const label = selectedPages.value.length === pages.value.length ? 'merged' : 'split'
@@ -412,7 +567,7 @@ const exportPdf = async () => {
           Manajemen Dokumen
         </h2>
         <p class="text-sm text-slate-600 dark:text-slate-400">
-          Gabung (merge), pisah (split), seret untuk urutkan halaman, putar, dan luruskan perspektif file PDF, Word (.docx), maupun gambar.
+          Gabung (merge), pisah (split), balik urutan (reverse), beri nomor halaman kustom, putar, dan luruskan perspektif file PDF, Word (.docx), maupun gambar.
         </p>
       </div>
 
@@ -472,12 +627,164 @@ const exportPdf = async () => {
       {{ errorMsg }}
     </div>
 
-    <!-- Toolbar Organize / Split -->
+    <!-- Panel Pengaturan Nomor Halaman Kustom -->
+    <div
+      v-if="pages.length > 0"
+      class="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 space-y-4"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <label class="inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100">
+          <input
+            v-model="enablePageNumbers"
+            type="checkbox"
+            class="h-4 w-4 rounded border-slate-300 text-blue-600"
+          />
+          <Hash class="h-4 w-4 text-blue-600" />
+          <span>Aktifkan Penomoran Halaman Kustom (Ekspor PDF)</span>
+        </label>
+
+        <button
+          v-if="enablePageNumbers"
+          type="button"
+          @click="addNumberingRule"
+          class="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-300 dark:hover:bg-blue-900/60"
+        >
+          <Plus class="h-3.5 w-3.5" />
+          Tambah Aturan
+        </button>
+      </div>
+
+      <div v-if="enablePageNumbers" class="space-y-3">
+        <p class="text-[11px] text-slate-500 dark:text-slate-400">
+          Atur rentang halaman sesuai urutan halaman yang dicentang saat ekspor (misal: Hal. 1–3 pakai <strong>Romawi Kecil</strong> di bawah tengah, Hal. 4–10 pakai <strong>Angka</strong> di atas kanan). Halaman yang tidak masuk rentang tidak diberi nomor.
+        </p>
+
+        <div
+          v-for="(rule, rIdx) in numberingRules"
+          :key="rule.id"
+          class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-9 gap-2 items-end rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-800/50"
+        >
+          <div>
+            <label class="block text-[10px] font-medium text-slate-500 dark:text-slate-400 mb-1">Dari Hal.</label>
+            <input
+              v-model.number="rule.from"
+              type="number"
+              min="1"
+              class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+            />
+          </div>
+
+          <div>
+            <label class="block text-[10px] font-medium text-slate-500 dark:text-slate-400 mb-1">Sampai Hal.</label>
+            <input
+              v-model.number="rule.to"
+              type="number"
+              min="1"
+              class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+            />
+          </div>
+
+          <div>
+            <label class="block text-[10px] font-medium text-slate-500 dark:text-slate-400 mb-1">Mulai Angka</label>
+            <input
+              v-model.number="rule.startNum"
+              type="number"
+              min="1"
+              class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+            />
+          </div>
+
+          <div>
+            <label class="block text-[10px] font-medium text-slate-500 dark:text-slate-400 mb-1">Format</label>
+            <select
+              v-model="rule.format"
+              class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+            >
+              <option value="arabic">1, 2, 3</option>
+              <option value="roman-lower">i, ii, iii</option>
+              <option value="roman-upper">I, II, III</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-[10px] font-medium text-slate-500 dark:text-slate-400 mb-1">Vertikal</label>
+            <select
+              v-model="rule.posV"
+              class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+            >
+              <option value="bottom">Bawah</option>
+              <option value="top">Atas</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-[10px] font-medium text-slate-500 dark:text-slate-400 mb-1">Horizontal</label>
+            <select
+              v-model="rule.posH"
+              class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+            >
+              <option value="left">Kiri</option>
+              <option value="center">Tengah</option>
+              <option value="right">Kanan</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-[10px] font-medium text-slate-500 dark:text-slate-400 mb-1">Font</label>
+            <select
+              v-model="rule.font"
+              class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+            >
+              <option value="times">Times</option>
+              <option value="helvetica">Helvetica</option>
+              <option value="courier">Courier</option>
+            </select>
+          </div>
+
+          <div class="grid grid-cols-2 gap-1.5">
+            <div>
+              <label class="block text-[10px] font-medium text-slate-500 dark:text-slate-400 mb-1">pt</label>
+              <input
+                v-model.number="rule.fontSize"
+                type="number"
+                min="6"
+                max="36"
+                class="w-full rounded-lg border border-slate-300 bg-white px-1.5 py-1.5 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              />
+            </div>
+            <div>
+              <label class="block text-[10px] font-medium text-slate-500 dark:text-slate-400 mb-1">mm</label>
+              <input
+                v-model.number="rule.marginMm"
+                type="number"
+                min="2"
+                max="40"
+                class="w-full rounded-lg border border-slate-300 bg-white px-1.5 py-1.5 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              />
+            </div>
+          </div>
+
+          <div class="flex justify-end">
+            <button
+              type="button"
+              :disabled="numberingRules.length === 1 && rIdx === 0"
+              @click="removeNumberingRule(rule.id)"
+              class="rounded-lg p-1.5 text-red-600 hover:bg-red-100 disabled:opacity-30 dark:text-red-400 dark:hover:bg-red-950/60"
+              title="Hapus aturan"
+            >
+              <Trash2 class="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toolbar Organize / Split / Reverse -->
     <div
       v-if="pages.length > 0"
       class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900"
     >
-      <div class="flex flex-wrap items-center gap-3">
+      <div class="flex flex-wrap items-center gap-2">
         <button
           type="button"
           @click="toggleSelectAll"
@@ -488,7 +795,18 @@ const exportPdf = async () => {
           {{ allSelected ? 'Batal Pilih Semua' : 'Pilih Semua' }}
         </button>
 
-        <span class="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+        <button
+          type="button"
+          :disabled="pages.length < 2"
+          @click="reversePages"
+          class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+          title="Balik urutan halaman (belakang jadi depan)"
+        >
+          <ArrowUpDown class="h-3.5 w-3.5 text-blue-600" />
+          Balik Urutan (Reverse)
+        </button>
+
+        <span class="ml-1 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
           <Layers class="h-3.5 w-3.5" />
           Total {{ pages.length }} halaman • {{ selectedPages.length }} terpilih
         </span>
@@ -557,6 +875,15 @@ const exportPdf = async () => {
             class="pointer-events-none select-none max-h-full max-w-full bg-white object-contain shadow transition-transform duration-200"
             :style="{ transform: `rotate(${page.rotation}deg)` }"
           />
+
+          <!-- Badge Preview Nomor Halaman -->
+          <span
+            v-if="previewNumberMap.has(page.id)"
+            class="pointer-events-none absolute rounded bg-slate-900/80 px-1.5 py-0.5 text-[10px] font-semibold text-white shadow"
+            :class="getPreviewBadgeClass(previewNumberMap.get(page.id))"
+          >
+            {{ previewNumberMap.get(page.id).text }}
+          </span>
         </div>
 
         <!-- Nama File & Tombol Aksi -->

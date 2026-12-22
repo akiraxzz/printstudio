@@ -13,6 +13,7 @@ import {
   Pencil,
   Check,
   X,
+  Download,
 } from 'lucide-vue-next'
 import * as pdfjsLib from 'pdfjs-dist'
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.mjs?url'
@@ -23,6 +24,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl
 const fileInput = ref(null)
 const imageUrl = ref(null)
 const isLoadingFile = ref(false)
+const isDownloadingSingle = ref(false)
 
 const sizePresets = [
   { id: '2x3', label: '2 × 3 cm', widthCm: 2, heightCm: 3 },
@@ -30,6 +32,9 @@ const sizePresets = [
   { id: '4x6', label: '4 × 6 cm', widthCm: 4, heightCm: 6 },
   { id: '3.5x4.5', label: '3.5 × 4.5 cm', widthCm: 3.5, heightCm: 4.5 },
   { id: '5x5', label: '5 × 5 cm', widthCm: 5, heightCm: 5 },
+  { id: '2R', label: '2R (6 × 9 cm)', widthCm: 6, heightCm: 9 },
+  { id: '4R', label: '4R (10.2 × 15.2 cm)', widthCm: 10.2, heightCm: 15.2 },
+  { id: '8R', label: '8R (20.3 × 25.4 cm)', widthCm: 20.3, heightCm: 25.4 },
   { id: 'custom', label: 'Kustom', widthCm: null, heightCm: null },
 ]
 
@@ -178,14 +183,6 @@ function zoomOut() {
   zoom.value = Math.max(0.5, Number((zoom.value - 0.1).toFixed(2)))
 }
 
-function rotateLeft() {
-  rotation.value = (rotation.value + 270) % 360
-}
-
-function rotateRight() {
-  rotation.value = (rotation.value + 90) % 360
-}
-
 function resetTransform() {
   zoom.value = 1
   posX.value = 0
@@ -260,6 +257,21 @@ async function renderCroppedDataUrl() {
   ctx.restore()
 
   return canvas.toDataURL('image/png')
+}
+
+async function downloadSinglePhoto() {
+  if (!imageUrl.value) return
+  isDownloadingSingle.value = true
+  try {
+    const dataUrl = await renderCroppedDataUrl()
+    const link = document.createElement('a')
+    const sizeSlug = `${activeSize.value.widthCm}x${activeSize.value.heightCm}cm`
+    link.download = `pasfoto-${sizeSlug}.png`
+    link.href = dataUrl
+    link.click()
+  } finally {
+    isDownloadingSingle.value = false
+  }
 }
 
 async function saveQueueItem() {
@@ -358,7 +370,7 @@ onBeforeUnmount(() => {
     <div class="mb-6">
       <h1 class="text-xl font-bold text-slate-800 dark:text-slate-100">Editor Pasfoto</h1>
       <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">
-        Atur foto (atau file PDF), ukuran, rotasi, dan jumlah cetak, lalu klik <strong class="text-slate-700 dark:text-slate-200">Tambah ke Daftar Cetak</strong>. Klik kartu foto di daftar bawah untuk mengedit ulang.
+        Atur foto (atau file PDF), ukuran, dan jumlah cetak, lalu klik <strong class="text-slate-700 dark:text-slate-200">Tambah ke Daftar Cetak</strong> atau unduh langsung sebagai foto tunggal.
       </p>
     </div>
 
@@ -458,10 +470,12 @@ onBeforeUnmount(() => {
           </button>
         </div>
 
-        <!-- Opsi Ukuran & Orientasi Bingkai -->
+        <!-- Opsi Ukuran (Dropdown) & Orientasi Bingkai -->
         <div class="space-y-3 pt-3 border-t border-slate-100 dark:border-slate-800">
           <div class="flex items-center justify-between gap-2">
-            <span class="text-sm font-medium text-slate-700 dark:text-slate-200">Ukuran Pasfoto</span>
+            <label for="preset-select" class="text-sm font-medium text-slate-700 dark:text-slate-200">
+              Ukuran Foto
+            </label>
             <button
               type="button"
               :disabled="isSquareSize"
@@ -473,22 +487,19 @@ onBeforeUnmount(() => {
             </button>
           </div>
 
-          <div class="grid grid-cols-2 gap-2">
-            <button
+          <select
+            id="preset-select"
+            v-model="selectedPresetId"
+            class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-900/15 dark:focus:ring-sky-500/30"
+          >
+            <option
               v-for="preset in sizePresets"
               :key="preset.id"
-              type="button"
-              class="px-3 py-2 rounded-lg border text-xs font-medium transition-colors cursor-pointer"
-              :class="
-                selectedPresetId === preset.id
-                  ? 'bg-slate-900 text-white border-slate-900 dark:bg-sky-600 dark:border-sky-500'
-                  : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
-              "
-              @click="selectedPresetId = preset.id"
+              :value="preset.id"
             >
               {{ preset.label }}
-            </button>
-          </div>
+            </option>
+          </select>
 
           <div v-if="selectedPresetId === 'custom'" class="grid grid-cols-2 gap-3 pt-1">
             <div>
@@ -520,34 +531,6 @@ onBeforeUnmount(() => {
                 class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-900/15 dark:focus:ring-sky-500/30"
               />
             </div>
-          </div>
-        </div>
-
-        <!-- Kontrol Putar Foto -->
-        <div class="space-y-2 pt-3 border-t border-slate-100 dark:border-slate-800">
-          <div class="flex items-center justify-between">
-            <span class="text-sm font-medium text-slate-700 dark:text-slate-200">Putar Foto</span>
-            <span class="text-xs font-mono text-slate-500 dark:text-slate-400">{{ rotation }}°</span>
-          </div>
-          <div class="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              :disabled="!imageUrl"
-              class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
-              @click="rotateLeft"
-            >
-              <RotateCcw class="w-4 h-4" />
-              Putar Kiri 90°
-            </button>
-            <button
-              type="button"
-              :disabled="!imageUrl"
-              class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
-              @click="rotateRight"
-            >
-              <RotateCw class="w-4 h-4" />
-              Putar Kanan 90°
-            </button>
           </div>
         </div>
 
@@ -592,7 +575,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <!-- Jumlah Cetak & Tambah / Simpan Perubahan -->
+        <!-- Jumlah Cetak, Tambah ke Daftar & Unduh Tunggal -->
         <div class="space-y-3 pt-3 border-t border-slate-100 dark:border-slate-800">
           <div>
             <label for="qty-input" class="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">
@@ -618,6 +601,16 @@ onBeforeUnmount(() => {
             <Check v-if="editingId" class="w-4 h-4" />
             <Plus v-else class="w-4 h-4" />
             {{ editingId ? 'Simpan Perubahan' : 'Tambah ke Daftar Cetak' }}
+          </button>
+
+          <button
+            type="button"
+            :disabled="!imageUrl || isDownloadingSingle"
+            class="w-full inline-flex items-center justify-center gap-2 rounded-lg border border-emerald-600 text-emerald-700 dark:border-emerald-500 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-sm font-medium px-4 py-2.5 transition-colors disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+            @click="downloadSinglePhoto"
+          >
+            <Download class="w-4 h-4" />
+            {{ isDownloadingSingle ? 'Menyiapkan PNG...' : `Unduh Foto Tunggal (${activeSize.label})` }}
           </button>
 
           <button
@@ -651,7 +644,7 @@ onBeforeUnmount(() => {
             @click="resetTransform"
           >
             <RotateCcw class="w-4 h-4" />
-            Reset Posisi, Zoom & Rotasi
+            Reset Posisi & Zoom
           </button>
         </div>
       </div>
