@@ -1,0 +1,42 @@
+import { createRouter, createWebHistory } from 'vue-router'
+import MainLayout from '../layouts/MainLayout.vue'
+import DashboardView from '../views/DashboardView.vue'
+import PasfotoView from '../views/PasfotoView.vue'
+import CardPrintView from '../views/CardPrintView.vue'
+import DocumentManagerView from '../views/DocumentManagerView.vue'
+
+const routes = [
+  {
+    path: '/',
+    component: MainLayout,
+    children: [
+      {
+        path: '',
+        name: 'dashboard',
+        component: DashboardView,
+      },
+      {
+        path: 'pasfoto',
+        name: 'pasfoto',
+        component: PasfotoView,
+      },
+      {
+        path: 'kartu',
+        name: 'kartu',
+        component: CardPrintView,
+      },
+      {
+        path: 'dokumen',
+        name: 'dokumen',
+        component: DocumentManagerView,
+      },
+    ],
+  },
+]
+
+const router = createRouter({
+  history: createWebHistory(),
+  routes,
+})
+
+export default router
