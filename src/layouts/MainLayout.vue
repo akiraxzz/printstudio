@@ -1,7 +1,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
-import { Menu, X, Sun, Moon, LayoutDashboard, Image as ImageIcon, Printer, CreditCard, FileText, BookOpen } from 'lucide-vue-next'
+import { Menu, X, Sun, Moon, LayoutDashboard, Image as ImageIcon, Printer, CreditCard, FileText, BookOpen, Calculator } from 'lucide-vue-next'
 
 const route = useRoute()
 const isSidebarOpen = ref(false)
@@ -12,7 +12,8 @@ const menuItems = [
   { name: 'Pasfoto', path: '/pasfoto', icon: ImageIcon },
   { name: 'Cetak Kartu', path: '/kartu', icon: CreditCard },
   { name: 'Manajemen Dokumen', path: '/dokumen', icon: FileText },
-  { name: 'Cetak Booklet', path: '/booklet', icon: BookOpen }
+  { name: 'Cetak Booklet', path: '/booklet', icon: BookOpen },
+  { name: 'Kalkulator PDF', path: '/kalkulator', icon: Calculator },
 ]
 const toggleDarkMode = () => {
   isDark.value = !isDark.value
