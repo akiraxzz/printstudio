@@ -11,8 +11,7 @@ import {
   Clock,
   CreditCard,
   FileText,
-  BookOpen,
-  Calculator
+  BookOpen
 } from 'lucide-vue-next'
 
 const features = [
@@ -52,15 +51,6 @@ const features = [
     badge: 'Siap Digunakan',
     accent: 'blue'
   },
-  {
-  title: 'Kalkulator Harga PDF',
-  description: 'Pindai otomatis halaman B/W, warna sedang, dan warna penuh/gambar dari PDF untuk hitung estimasi harga cetak dan print out nota.',
-  path: '/kalkulator',
-  icon: Calculator,
-  status: 'ready',
-  badge: 'Siap Digunakan',
-  accent: 'blue'
-},
 ]
 
 const highlights = [
