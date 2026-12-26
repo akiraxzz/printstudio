@@ -105,6 +105,7 @@ const previewDimensions = computed(() => {
 const previewBoxStyle = computed(() => ({
   width: `${previewDimensions.value.width}px`,
   height: `${previewDimensions.value.height}px`,
+  backgroundColor: bgColor.value,
 }))
 
 const zoom = ref(1)
@@ -112,6 +113,14 @@ const posX = ref(0)
 const posY = ref(0)
 const rotation = ref(0)
 const showGuide = ref(true)
+  const bgColor = ref('#ffffff')
+const bgPresets = [
+  { label: 'Putih', value: '#ffffff' },
+  { label: 'Merah', value: '#dc2626' },
+  { label: 'Biru', value: '#2563eb' },
+  { label: 'Biru Muda', value: '#0ea5e9' },
+  { label: 'Abu-abu', value: '#cbd5e1' },
+]
 
 const isDragging = ref(false)
 let dragStartX = 0
@@ -223,7 +232,8 @@ async function renderCroppedDataUrl() {
   canvas.height = fh
   const ctx = canvas.getContext('2d')
 
-  ctx.fillStyle = '#ffffff'
+  ctx.fillStyle = bgColor.value
+    ctx.fillRect(0, 0, fw, fh)
   ctx.fillRect(0, 0, fw, fh)
 
   const img = new Image()
@@ -294,6 +304,7 @@ async function saveQueueItem() {
     posX: posX.value,
     posY: posY.value,
     rotation: rotation.value,
+    bgColor.value = item.bgColor || '#ffffff'
   }
 
   if (editingId.value) {
@@ -533,6 +544,47 @@ onBeforeUnmount(() => {
             </div>
           </div>
         </div>
+
+        <!-- Warna Latar (untuk foto PNG transparan) -->
+<div class="space-y-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
+  <div class="flex items-center justify-between">
+    <span class="text-sm font-medium text-slate-700 dark:text-slate-200">
+      Warna Latar (Transparan)
+    </span>
+    <span class="text-xs font-mono text-slate-500 dark:text-slate-400 uppercase">
+      {{ bgColor }}
+    </span>
+  </div>
+
+  <div class="flex flex-wrap items-center gap-2">
+    <button
+      v-for="preset in bgPresets"
+      :key="preset.value"
+      type="button"
+      :title="preset.label"
+      class="h-7 w-7 rounded-full border-2 transition-transform cursor-pointer"
+      :style="{ backgroundColor: preset.value }"
+      :class="
+        bgColor === preset.value
+          ? 'border-sky-500 scale-110 ring-2 ring-sky-200 dark:ring-sky-900'
+          : 'border-slate-300 dark:border-slate-600 hover:scale-105'
+      "
+      @click="bgColor = preset.value"
+    />
+
+    <label
+      class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 text-xs text-slate-600 dark:text-slate-300 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-700"
+      title="Pilih warna kustom"
+    >
+      <input
+        v-model="bgColor"
+        type="color"
+        class="h-4 w-4 cursor-pointer rounded border-0 bg-transparent p-0"
+      />
+      <span>Kustom</span>
+    </label>
+  </div>
+</div>
 
         <!-- Kontrol Zoom -->
         <div class="space-y-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
