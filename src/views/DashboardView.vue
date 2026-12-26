@@ -14,7 +14,12 @@ import {
 } from 'lucide-vue-next'
 
 const features = [
-    
+  {
+  title: 'Cetak Booklet (Buku Lipat)',
+  description: 'Susun ulang halaman PDF secara otomatis (saddle-stitch) agar siap dicetak bolak-balik dan dilipat menjadi buku.',
+  path: '/booklet',
+  icon: BookOpen,
+}.
  {
     title: 'Editor Pasfoto',
     description: 'Crop, atur zoom/rotasi, panduan wajah, antrean multi-foto, dan susun otomatis di kertas cetak (A4, 4R, F4, dll) dengan ekspor PNG/PDF/DOCX.',
