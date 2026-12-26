@@ -1,7 +1,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
-import { Menu, X, Sun, Moon, LayoutDashboard, Image as ImageIcon, Printer, CreditCard, FileText } from 'lucide-vue-next'
+import { Menu, X, Sun, Moon, LayoutDashboard, Image as ImageIcon, Printer, CreditCard, FileText, BookOpen } from 'lucide-vue-next'
 
 const route = useRoute()
 const isSidebarOpen = ref(false)
