@@ -11,7 +11,8 @@ import {
   Clock,
   CreditCard,
   FileText,
-  BookOpen
+  BookOpen,
+  Calculator
 } from 'lucide-vue-next'
 
 const features = [
