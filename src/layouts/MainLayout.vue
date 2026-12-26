@@ -12,6 +12,7 @@ const menuItems = [
   { name: 'Pasfoto', path: '/pasfoto', icon: ImageIcon },
   { name: 'Cetak Kartu', path: '/kartu', icon: CreditCard },
   { name: 'Manajemen Dokumen', path: '/dokumen', icon: FileText },
+  { name: 'Cetak Booklet', path: '/booklet', icon: BookOpen }
 ]
 const toggleDarkMode = () => {
   isDark.value = !isDark.value
