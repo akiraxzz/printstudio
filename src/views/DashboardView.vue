@@ -10,17 +10,12 @@ import {
   CheckCircle2,
   Clock,
   CreditCard,
-  FileText
+  FileText,
+  BookOpen
 } from 'lucide-vue-next'
 
 const features = [
   {
-  title: 'Cetak Booklet (Buku Lipat)',
-  description: 'Susun ulang halaman PDF secara otomatis (saddle-stitch) agar siap dicetak bolak-balik dan dilipat menjadi buku.',
-  path: '/booklet',
-  icon: BookOpen,
-}.
- {
     title: 'Editor Pasfoto',
     description: 'Crop, atur zoom/rotasi, panduan wajah, antrean multi-foto, dan susun otomatis di kertas cetak (A4, 4R, F4, dll) dengan ekspor PNG/PDF/DOCX.',
     path: '/pasfoto',
@@ -43,6 +38,15 @@ const features = [
     description: 'Gabung (merge), pisah (split), susun ulang, putar, dan luruskan perspektif file PDF, Word (.docx), maupun gambar menjadi 1 PDF siap cetak.',
     path: '/dokumen',
     icon: FileText,
+    status: 'ready',
+    badge: 'Siap Digunakan',
+    accent: 'blue'
+  },
+  {
+    title: 'Cetak Booklet (Buku Lipat)',
+    description: 'Susun ulang halaman PDF secara otomatis (saddle-stitch) agar siap dicetak bolak-balik dan dilipat menjadi buku.',
+    path: '/booklet',
+    icon: BookOpen,
     status: 'ready',
     badge: 'Siap Digunakan',
     accent: 'blue'
@@ -191,3 +195,6 @@ const highlights = [
     </div>
   </div>
 </template>
+```[cite: 6]
+
+Silakan salin dan timpa seluruh isi **`src/views/DashboardView.vue`**, lalu coba jalankan `npm run build` di terminal sebelum *push* ke GitHub.
