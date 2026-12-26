@@ -102,18 +102,13 @@ const previewDimensions = computed(() => {
   }
 })
 
-const previewBoxStyle = computed(() => ({
-  width: `${previewDimensions.value.width}px`,
-  height: `${previewDimensions.value.height}px`,
-  backgroundColor: bgColor.value,
-}))
-
 const zoom = ref(1)
 const posX = ref(0)
 const posY = ref(0)
 const rotation = ref(0)
 const showGuide = ref(true)
-  const bgColor = ref('#ffffff')
+
+const bgColor = ref('#ffffff')
 const bgPresets = [
   { label: 'Putih', value: '#ffffff' },
   { label: 'Merah', value: '#dc2626' },
@@ -121,6 +116,12 @@ const bgPresets = [
   { label: 'Biru Muda', value: '#0ea5e9' },
   { label: 'Abu-abu', value: '#cbd5e1' },
 ]
+
+const previewBoxStyle = computed(() => ({
+  width: `${previewDimensions.value.width}px`,
+  height: `${previewDimensions.value.height}px`,
+  backgroundColor: bgColor.value,
+}))
 
 const isDragging = ref(false)
 let dragStartX = 0
@@ -233,7 +234,6 @@ async function renderCroppedDataUrl() {
   const ctx = canvas.getContext('2d')
 
   ctx.fillStyle = bgColor.value
-    ctx.fillRect(0, 0, fw, fh)
   ctx.fillRect(0, 0, fw, fh)
 
   const img = new Image()
@@ -304,7 +304,7 @@ async function saveQueueItem() {
     posX: posX.value,
     posY: posY.value,
     rotation: rotation.value,
-    bgColor.value = item.bgColor || '#ffffff'
+    bgColor: bgColor.value,
   }
 
   if (editingId.value) {
@@ -343,6 +343,7 @@ function selectForEdit(item) {
   posX.value = item.posX
   posY.value = item.posY
   rotation.value = item.rotation || 0
+  bgColor.value = item.bgColor || '#ffffff'
   revokeUrlIfUnused(previousEditorUrl)
 }
 
@@ -381,7 +382,7 @@ onBeforeUnmount(() => {
     <div class="mb-6">
       <h1 class="text-xl font-bold text-slate-800 dark:text-slate-100">Editor Pasfoto</h1>
       <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">
-        Atur foto (atau file PDF), ukuran, dan jumlah cetak, lalu klik <strong class="text-slate-700 dark:text-slate-200">Tambah ke Daftar Cetak</strong> atau unduh langsung sebagai foto tunggal.
+        Atur foto (atau file PDF), ukuran, warna latar, dan jumlah cetak, lalu klik <strong class="text-slate-700 dark:text-slate-200">Tambah ke Daftar Cetak</strong> atau unduh langsung sebagai foto tunggal.
       </p>
     </div>
 
@@ -412,7 +413,7 @@ onBeforeUnmount(() => {
 
         <div class="w-full min-h-[400px] flex items-center justify-center">
           <div
-            class="relative bg-slate-100 dark:bg-slate-800/80 rounded-lg border-2 border-dashed border-slate-300 dark:border-slate-700 overflow-hidden select-none touch-none flex items-center justify-center transition-[width,height] duration-150"
+            class="relative rounded-lg border-2 border-dashed border-slate-300 dark:border-slate-700 overflow-hidden select-none touch-none flex items-center justify-center transition-[width,height] duration-150"
             :style="previewBoxStyle"
             @pointerdown="onPointerDown"
             @pointermove="onPointerMove"
@@ -546,45 +547,45 @@ onBeforeUnmount(() => {
         </div>
 
         <!-- Warna Latar (untuk foto PNG transparan) -->
-<div class="space-y-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
-  <div class="flex items-center justify-between">
-    <span class="text-sm font-medium text-slate-700 dark:text-slate-200">
-      Warna Latar (Transparan)
-    </span>
-    <span class="text-xs font-mono text-slate-500 dark:text-slate-400 uppercase">
-      {{ bgColor }}
-    </span>
-  </div>
+        <div class="space-y-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
+          <div class="flex items-center justify-between">
+            <span class="text-sm font-medium text-slate-700 dark:text-slate-200">
+              Warna Latar (Transparan)
+            </span>
+            <span class="text-xs font-mono text-slate-500 dark:text-slate-400 uppercase">
+              {{ bgColor }}
+            </span>
+          </div>
 
-  <div class="flex flex-wrap items-center gap-2">
-    <button
-      v-for="preset in bgPresets"
-      :key="preset.value"
-      type="button"
-      :title="preset.label"
-      class="h-7 w-7 rounded-full border-2 transition-transform cursor-pointer"
-      :style="{ backgroundColor: preset.value }"
-      :class="
-        bgColor === preset.value
-          ? 'border-sky-500 scale-110 ring-2 ring-sky-200 dark:ring-sky-900'
-          : 'border-slate-300 dark:border-slate-600 hover:scale-105'
-      "
-      @click="bgColor = preset.value"
-    />
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              v-for="preset in bgPresets"
+              :key="preset.value"
+              type="button"
+              :title="preset.label"
+              class="h-7 w-7 rounded-full border-2 transition-transform cursor-pointer"
+              :style="{ backgroundColor: preset.value }"
+              :class="
+                bgColor === preset.value
+                  ? 'border-sky-500 scale-110 ring-2 ring-sky-200 dark:ring-sky-900'
+                  : 'border-slate-300 dark:border-slate-600 hover:scale-105'
+              "
+              @click="bgColor = preset.value"
+            />
 
-    <label
-      class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 text-xs text-slate-600 dark:text-slate-300 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-700"
-      title="Pilih warna kustom"
-    >
-      <input
-        v-model="bgColor"
-        type="color"
-        class="h-4 w-4 cursor-pointer rounded border-0 bg-transparent p-0"
-      />
-      <span>Kustom</span>
-    </label>
-  </div>
-</div>
+            <label
+              class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 text-xs text-slate-600 dark:text-slate-300 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-700"
+              title="Pilih warna kustom"
+            >
+              <input
+                v-model="bgColor"
+                type="color"
+                class="h-4 w-4 cursor-pointer rounded border-0 bg-transparent p-0"
+              />
+              <span>Kustom</span>
+            </label>
+          </div>
+        </div>
 
         <!-- Kontrol Zoom -->
         <div class="space-y-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
