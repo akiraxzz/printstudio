@@ -38,6 +38,11 @@ const routes = [{
             name: 'dokumen',
             component: DocumentManagerView,
         },
+               {
+  path: '/kalkulator',
+  name: 'kalkulator',
+  component: PdfPriceCalculatorView,
+},
     ],
 }, ]
 
