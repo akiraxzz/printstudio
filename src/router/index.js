@@ -8,7 +8,6 @@ import PasfotoView from '../views/PasfotoView.vue'
 import CardPrintView from '../views/CardPrintView.vue'
 import DocumentManagerView from '../views/DocumentManagerView.vue'
 import BookletView from '../views/BookletView.vue'
-import PdfPriceCalculatorView from '../views/PdfPriceCalculatorView.vue'
 
 const routes = [{
     path: '/',
@@ -38,11 +37,6 @@ const routes = [{
             name: 'dokumen',
             component: DocumentManagerView,
         },
-               {
-  path: '/kalkulator',
-  name: 'kalkulator',
-  component: PdfPriceCalculatorView,
-},
     ],
 }, ]
 
