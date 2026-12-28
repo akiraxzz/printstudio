@@ -1,5 +1,7 @@
 <script setup>
 import { ref, computed } from 'vue'
+import * as pdfjsLib from 'pdfjs-dist'
+import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { jsPDF } from 'jspdf'
 import {
   Upload,
@@ -10,8 +12,12 @@ import {
   FlipHorizontal2,
   Layers,
   CreditCard,
+  Plus,
+  Loader2,
 } from 'lucide-vue-next'
 import PerspectiveEditor from '../components/PerspectiveEditor.vue'
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker
 
 // Preset ukuran fisik kartu (mm)
 const cardPresets = [
@@ -35,21 +41,34 @@ const selectedPaperId = ref('a4')
 const isPaperLandscape = ref(false)
 const marginMm = ref(10)
 const gapMm = ref(4)
-const copyCount = ref(4)
 const isDuplex = ref(true)
 const showCropMarks = ref(true)
-
-// State gambar depan & belakang
-const frontRaw = ref('')
-const frontUrl = ref('')
-const backRaw = ref('')
-const backUrl = ref('')
+const isLoadingFile = ref(false)
 
 // Tab pratinjau: 'front' | 'back'
 const previewSide = ref('front')
 
+// Daftar antrean multi-kartu
+let nextCardId = 1
+const createEmptyCard = (label = '') => ({
+  id: nextCardId++,
+  label: label || `Kartu #${nextCardId - 1}`,
+  qty: 2,
+  frontRaw: '',
+  frontUrl: '',
+  backRaw: '',
+  backUrl: '',
+})
+
+const cards = ref([createEmptyCard('Kartu #1')])
+
 // State modal koreksi perspektif
-const editingSide = ref(null) // 'front' | 'back' | null
+const editingTarget = ref(null) // { cardId, side: 'front' | 'back' } | null
+
+const activeEditingCard = computed(() => {
+  if (!editingTarget.value) return null
+  return cards.value.find((c) => c.id === editingTarget.value.cardId) || null
+})
 
 const onSelectCardPreset = (preset) => {
   selectedCardPreset.value = preset.id
@@ -59,46 +78,106 @@ const onSelectCardPreset = (preset) => {
   }
 }
 
-const handleFileUpload = (side, event) => {
+const addCardSlot = () => {
+  const num = cards.value.length + 1
+  cards.value.push(createEmptyCard(`Kartu #${num}`))
+}
+
+const removeCardSlot = (cardId) => {
+  if (cards.value.length === 1) {
+    // Jika tinggal 1 kartu, cukup kosongkan gambarnya
+    const c = cards.value[0]
+    c.frontRaw = ''
+    c.frontUrl = ''
+    c.backRaw = ''
+    c.backUrl = ''
+    c.qty = 2
+    return
+  }
+  cards.value = cards.value.filter((c) => c.id !== cardId)
+}
+
+// Render halaman 1 file PDF menjadi PNG tajam
+const renderPdfFirstPage = async (file) => {
+  const buffer = await file.arrayBuffer()
+  const pdf = await pdfjsLib.getDocument({ data: buffer }).promise
+  const page = await pdf.getPage(1)
+  const viewport = page.getViewport({ scale: 3 })
+
+  const canvas = document.createElement('canvas')
+  canvas.width = viewport.width
+  canvas.height = viewport.height
+  const ctx = canvas.getContext('2d')
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+
+  await page.render({ canvasContext: ctx, viewport }).promise
+  return canvas.toDataURL('image/png')
+}
+
+const handleFileUpload = async (card, side, event) => {
   const file = event.target.files?.[0]
   if (!file) return
   event.target.value = ''
 
-  const reader = new FileReader()
-  reader.onload = (e) => {
-    const dataUrl = e.target.result
-    if (side === 'front') {
-      frontRaw.value = dataUrl
-      frontUrl.value = dataUrl
+  isLoadingFile.value = true
+  try {
+    const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')
+    let dataUrl = ''
+
+    if (isPdf) {
+      dataUrl = await renderPdfFirstPage(file)
     } else {
-      backRaw.value = dataUrl
-      backUrl.value = dataUrl
+      dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = (e) => resolve(e.target.result)
+        reader.onerror = reject
+        reader.readAsDataURL(file)
+      })
     }
+
+    if (side === 'front') {
+      card.frontRaw = dataUrl
+      card.frontUrl = dataUrl
+      if (card.label.startsWith('Kartu #')) {
+        card.label = file.name.replace(/\.[^/.]+$/, '')
+      }
+    } else {
+      card.backRaw = dataUrl
+      card.backUrl = dataUrl
+    }
+  } catch (err) {
+    alert(err?.message || 'Gagal membaca file. Pastikan file gambar atau PDF tidak rusak.')
+  } finally {
+    isLoadingFile.value = false
   }
-  reader.readAsDataURL(file)
 }
 
-const clearSide = (side) => {
+const clearSide = (card, side) => {
   if (side === 'front') {
-    frontRaw.value = ''
-    frontUrl.value = ''
+    card.frontRaw = ''
+    card.frontUrl = ''
   } else {
-    backRaw.value = ''
-    backUrl.value = ''
+    card.backRaw = ''
+    card.backUrl = ''
   }
 }
 
-const openPerspectiveEditor = (side) => {
-  editingSide.value = side
+const openPerspectiveEditor = (cardId, side) => {
+  editingTarget.value = { cardId, side }
 }
 
 const onApplyPerspective = (warpedDataUrl) => {
-  if (editingSide.value === 'front') {
-    frontUrl.value = warpedDataUrl
-  } else if (editingSide.value === 'back') {
-    backUrl.value = warpedDataUrl
+  if (!editingTarget.value) return
+  const card = cards.value.find((c) => c.id === editingTarget.value.cardId)
+  if (card) {
+    if (editingTarget.value.side === 'front') {
+      card.frontUrl = warpedDataUrl
+    } else {
+      card.backUrl = warpedDataUrl
+    }
   }
-  editingSide.value = null
+  editingTarget.value = null
 }
 
 // Dimensi kertas aktual berdasarkan orientasi
@@ -109,7 +188,7 @@ const paperSize = computed(() => {
     : { w: base.w, h: base.h, label: base.label }
 })
 
-// Hitung jumlah kolom & baris yang muat pada kertas
+// Hitung jumlah kolom & baris yang muat pada 1 lembar kertas
 const gridLayout = computed(() => {
   const availW = paperSize.value.w - marginMm.value * 2
   const availH = paperSize.value.h - marginMm.value * 2
@@ -130,15 +209,37 @@ const gridLayout = computed(() => {
   return { cols, rows, maxPerSheet, cw, ch, gap, startX, startY }
 })
 
-// Hitung daftar koordinat kartu untuk Sisi Depan & Sisi Belakang (mirror horizontal)
+// Bentangkan seluruh antrean kartu sesuai masing-masing qty
+const expandedQueue = computed(() => {
+  const list = []
+  cards.value.forEach((card) => {
+    const qty = Math.max(0, Number(card.qty) || 0)
+    for (let i = 0; i < qty; i++) {
+      list.push({
+        cardId: card.id,
+        label: card.label,
+        frontUrl: card.frontUrl,
+        backUrl: card.backUrl,
+        copyIndex: i + 1,
+      })
+    }
+  })
+  return list
+})
+
+const hasAnyFrontImage = computed(() => cards.value.some((c) => Boolean(c.frontUrl)))
+const hasAnyBackImage = computed(() => cards.value.some((c) => Boolean(c.backUrl)))
+
+// Hitung daftar koordinat slot untuk Sisi Depan & Sisi Belakang (mirror horizontal)
 const cardSlots = computed(() => {
   const { cols, maxPerSheet, cw, ch, gap, startX, startY } = gridLayout.value
-  const total = Math.min(Math.max(1, Number(copyCount.value) || 1), maxPerSheet)
+  const queue = expandedQueue.value
+  const visible = queue.slice(0, maxPerSheet)
 
   const front = []
   const back = []
 
-  for (let i = 0; i < total; i++) {
+  visible.forEach((item, i) => {
     const r = Math.floor(i / cols)
     const c = i % cols
     const xFront = startX + c * (cw + gap)
@@ -148,16 +249,21 @@ const cardSlots = computed(() => {
     const cBack = cols - 1 - c
     const xBack = startX + cBack * (cw + gap)
 
-    front.push({ index: i, x: xFront, y, w: cw, h: ch })
-    back.push({ index: i, x: xBack, y, w: cw, h: ch })
-  }
+    front.push({ ...item, slotIndex: i, x: xFront, y, w: cw, h: ch })
+    back.push({ ...item, slotIndex: i, x: xBack, y, w: cw, h: ch })
+  })
 
-  return { front, back, overflow: Math.max(0, (Number(copyCount.value) || 1) - maxPerSheet) }
+  return {
+    front,
+    back,
+    totalRequested: queue.length,
+    overflow: Math.max(0, queue.length - maxPerSheet),
+  }
 })
 
 // Ekspor PDF siap cetak (1 halaman untuk Single, 2 halaman untuk Duplex)
 const exportToPdf = () => {
-  if (!frontUrl.value) return
+  if (!hasAnyFrontImage.value || expandedQueue.value.length === 0) return
 
   const { w, h } = paperSize.value
   const doc = new jsPDF({
@@ -187,20 +293,24 @@ const exportToPdf = () => {
 
   // Halaman 1: Depan
   cardSlots.value.front.forEach((slot) => {
-    doc.addImage(frontUrl.value, 'PNG', slot.x, slot.y, slot.w, slot.h)
+    if (slot.frontUrl) {
+      doc.addImage(slot.frontUrl, 'PNG', slot.x, slot.y, slot.w, slot.h)
+    }
     drawCropMarks(slot.x, slot.y, slot.w, slot.h)
   })
 
-  // Halaman 2: Belakang (jika Duplex aktif & gambar belakang ada)
-  if (isDuplex.value && backUrl.value) {
+  // Halaman 2: Belakang (jika Duplex aktif & minimal 1 kartu punya gambar belakang)
+  if (isDuplex.value && hasAnyBackImage.value) {
     doc.addPage([w, h], w > h ? 'landscape' : 'portrait')
     cardSlots.value.back.forEach((slot) => {
-      doc.addImage(backUrl.value, 'PNG', slot.x, slot.y, slot.w, slot.h)
+      if (slot.backUrl) {
+        doc.addImage(slot.backUrl, 'PNG', slot.x, slot.y, slot.w, slot.h)
+      }
       drawCropMarks(slot.x, slot.y, slot.w, slot.h)
     })
   }
 
-  const modeLabel = isDuplex.value && backUrl.value ? 'duplex' : 'single'
+  const modeLabel = isDuplex.value && hasAnyBackImage.value ? 'duplex' : 'single'
   doc.save(`cetak-kartu-${selectedPaperId.value}-${modeLabel}.pdf`)
 }
 </script>
@@ -214,32 +324,34 @@ const exportToPdf = () => {
           Cetak Kartu (N-Up Duplex)
         </h2>
         <p class="text-sm text-slate-600 dark:text-slate-400">
-          Luruskan foto kartu miring dengan koreksi perspektif, lalu susun otomatis bolak-balik siap cetak.
+          Tambah banyak kartu (gambar/PDF) dengan jumlah berbeda, koreksi perspektif 4 sudut, dan susun bolak-balik siap cetak.
         </p>
       </div>
 
       <button
         type="button"
-        :disabled="!frontUrl"
+        :disabled="!hasAnyFrontImage || expandedQueue.length === 0 || isLoadingFile"
         @click="exportToPdf"
         class="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
       >
         <Download class="h-4 w-4" />
-        <span>Ekspor PDF {{ isDuplex && backUrl ? '(2 Halaman)' : '(1 Halaman)' }}</span>
+        <span>
+          Ekspor PDF {{ isDuplex && hasAnyBackImage ? '(2 Halaman)' : '(1 Halaman)' }}
+        </span>
       </button>
     </div>
 
     <div class="grid gap-6 lg:grid-cols-12">
-      <!-- PANEL KIRI: Pengaturan & Upload -->
-      <div class="space-y-5 lg:col-span-4">
-        <!-- Upload Depan & Belakang -->
+      <!-- PANEL KIRI: Daftar Multi-Kartu & Pengaturan -->
+      <div class="space-y-5 lg:col-span-5">
+        <!-- Pengaturan Ukuran Kartu & Kertas -->
         <div
           class="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
         >
           <div class="flex items-center justify-between">
             <h3 class="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-              <CreditCard class="h-4 w-4 text-blue-600 dark:text-blue-400" />
-              <span>File Kartu</span>
+              <Layers class="h-4 w-4 text-blue-600 dark:text-blue-400" />
+              <span>Ukuran & Tata Letak</span>
             </h3>
             <label class="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300">
               <input v-model="isDuplex" type="checkbox" class="rounded border-slate-300 text-blue-600" />
@@ -247,150 +359,63 @@ const exportToPdf = () => {
             </label>
           </div>
 
-          <!-- Slot Depan -->
-          <div class="space-y-2">
-            <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Sisi Depan *</span>
-            <div
-              v-if="!frontUrl"
-              class="relative flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 p-5 text-center transition-colors hover:border-blue-400 dark:border-slate-700 dark:bg-slate-800/50"
-            >
-              <Upload class="mb-1.5 h-6 w-6 text-slate-400" />
-              <span class="text-xs font-medium text-slate-600 dark:text-slate-300">
-                Upload Foto Sisi Depan
-              </span>
-              <input
-                type="file"
-                accept="image/*"
-                class="absolute inset-0 cursor-pointer opacity-0"
-                @change="handleFileUpload('front', $event)"
-              />
-            </div>
-
-            <div
-              v-else
-              class="overflow-hidden rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800"
-            >
-              <img :src="frontUrl" alt="Depan" class="h-32 w-full object-contain bg-white p-1" />
-              <div class="flex items-center gap-2 p-2">
-                <button
-                  type="button"
-                  @click="openPerspectiveEditor('front')"
-                  class="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-blue-50 px-2.5 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-100 dark:bg-blue-950/70 dark:text-blue-300 dark:hover:bg-blue-900/60"
-                >
-                  <ScanLine class="h-3.5 w-3.5" />
-                  Koreksi Perspektif
-                </button>
-                <button
-                  type="button"
-                  @click="clearSide('front')"
-                  class="rounded-lg p-1.5 text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/50"
-                  title="Hapus"
-                >
-                  <Trash2 class="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <!-- Slot Belakang (tampil jika Duplex aktif) -->
-          <div v-if="isDuplex" class="space-y-2 border-t border-slate-100 pt-3 dark:border-slate-800">
-            <span class="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Sisi Belakang (Opsional)
-            </span>
-            <div
-              v-if="!backUrl"
-              class="relative flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 p-5 text-center transition-colors hover:border-blue-400 dark:border-slate-700 dark:bg-slate-800/50"
-            >
-              <Upload class="mb-1.5 h-6 w-6 text-slate-400" />
-              <span class="text-xs font-medium text-slate-600 dark:text-slate-300">
-                Upload Foto Sisi Belakang
-              </span>
-              <input
-                type="file"
-                accept="image/*"
-                class="absolute inset-0 cursor-pointer opacity-0"
-                @change="handleFileUpload('back', $event)"
-              />
-            </div>
-
-            <div
-              v-else
-              class="overflow-hidden rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800"
-            >
-              <img :src="backUrl" alt="Belakang" class="h-32 w-full object-contain bg-white p-1" />
-              <div class="flex items-center gap-2 p-2">
-                <button
-                  type="button"
-                  @click="openPerspectiveEditor('back')"
-                  class="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-blue-50 px-2.5 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-100 dark:bg-blue-950/70 dark:text-blue-300 dark:hover:bg-blue-900/60"
-                >
-                  <ScanLine class="h-3.5 w-3.5" />
-                  Koreksi Perspektif
-                </button>
-                <button
-                  type="button"
-                  @click="clearSide('back')"
-                  class="rounded-lg p-1.5 text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/50"
-                  title="Hapus"
-                >
-                  <Trash2 class="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Pengaturan Ukuran Kartu & Kertas -->
-        <div
-          class="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
-        >
-          <h3 class="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-            <Layers class="h-4 w-4 text-blue-600 dark:text-blue-400" />
-            <span>Ukuran & Tata Letak</span>
-          </h3>
-
           <!-- Preset Kartu -->
-          <div class="space-y-1.5">
-            <label class="text-xs font-medium text-slate-500 dark:text-slate-400">Preset Kartu</label>
-            <div class="grid grid-cols-3 gap-1.5">
-              <button
-                v-for="p in cardPresets"
-                :key="p.id"
-                type="button"
-                @click="onSelectCardPreset(p)"
-                class="rounded-lg border px-2 py-1.5 text-[11px] font-medium transition-colors"
-                :class="
-                  selectedCardPreset === p.id
-                    ? 'border-blue-600 bg-blue-50 text-blue-700 dark:border-blue-500 dark:bg-blue-950/70 dark:text-blue-300'
-                    : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800'
-                "
-              >
-                {{ p.label }}
-              </button>
-            </div>
+          <div class="grid grid-cols-3 gap-1.5">
+            <button
+              v-for="p in cardPresets"
+              :key="p.id"
+              type="button"
+              @click="onSelectCardPreset(p)"
+              class="rounded-lg border px-2 py-1.5 text-[11px] font-medium transition-colors"
+              :class="
+                selectedCardPreset === p.id
+                  ? 'border-blue-600 bg-blue-50 text-blue-700 dark:border-blue-500 dark:bg-blue-950/70 dark:text-blue-300'
+                  : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800'
+              "
+            >
+              {{ p.label }}
+            </button>
           </div>
 
-          <div class="grid grid-cols-2 gap-3">
+          <div class="grid grid-cols-4 gap-2">
             <div>
-              <label class="mb-1 block text-xs text-slate-500 dark:text-slate-400">Lebar (mm)</label>
+              <label class="mb-1 block text-[11px] text-slate-500 dark:text-slate-400">L (mm)</label>
               <input
                 v-model.number="cardWidthMm"
                 type="number"
                 step="0.1"
                 min="20"
                 @input="selectedCardPreset = 'custom'"
-                class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
+                class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
               />
             </div>
             <div>
-              <label class="mb-1 block text-xs text-slate-500 dark:text-slate-400">Tinggi (mm)</label>
+              <label class="mb-1 block text-[11px] text-slate-500 dark:text-slate-400">T (mm)</label>
               <input
                 v-model.number="cardHeightMm"
                 type="number"
                 step="0.1"
                 min="20"
                 @input="selectedCardPreset = 'custom'"
-                class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
+                class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
+              />
+            </div>
+            <div>
+              <label class="mb-1 block text-[11px] text-slate-500 dark:text-slate-400">Margin</label>
+              <input
+                v-model.number="marginMm"
+                type="number"
+                min="0"
+                class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
+              />
+            </div>
+            <div>
+              <label class="mb-1 block text-[11px] text-slate-500 dark:text-slate-400">Gap</label>
+              <input
+                v-model.number="gapMm"
+                type="number"
+                min="0"
+                class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
               />
             </div>
           </div>
@@ -398,10 +423,10 @@ const exportToPdf = () => {
           <!-- Kertas & Orientasi -->
           <div class="flex items-end gap-2">
             <div class="flex-1">
-              <label class="mb-1 block text-xs text-slate-500 dark:text-slate-400">Kertas Cetak</label>
+              <label class="mb-1 block text-[11px] text-slate-500 dark:text-slate-400">Kertas Cetak</label>
               <select
                 v-model="selectedPaperId"
-                class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
+                class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
               >
                 <option v-for="pp in paperPresets" :key="pp.id" :value="pp.id">
                   {{ pp.label }} mm
@@ -419,52 +444,171 @@ const exportToPdf = () => {
             </button>
           </div>
 
-          <!-- Jumlah Cetak, Margin, Gap -->
-          <div class="grid grid-cols-3 gap-2">
-            <div>
-              <label class="mb-1 block text-xs text-slate-500 dark:text-slate-400">Jumlah</label>
-              <input
-                v-model.number="copyCount"
-                type="number"
-                min="1"
-                :max="gridLayout.maxPerSheet"
-                class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
-              />
-            </div>
-            <div>
-              <label class="mb-1 block text-xs text-slate-500 dark:text-slate-400">Margin</label>
-              <input
-                v-model.number="marginMm"
-                type="number"
-                min="0"
-                class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
-              />
-            </div>
-            <div>
-              <label class="mb-1 block text-xs text-slate-500 dark:text-slate-400">Jarak (Gap)</label>
-              <input
-                v-model.number="gapMm"
-                type="number"
-                min="0"
-                class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
-              />
-            </div>
+          <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+            <span>
+              Terpakai: <strong>{{ cardSlots.totalRequested }}</strong> / {{ gridLayout.maxPerSheet }} slot ({{ gridLayout.cols }}×{{ gridLayout.rows }})
+            </span>
+            <label class="flex cursor-pointer items-center gap-1.5">
+              <input v-model="showCropMarks" type="checkbox" class="rounded border-slate-300 text-blue-600" />
+              <span>Crop marks</span>
+            </label>
           </div>
 
-          <p class="text-[11px] text-slate-500 dark:text-slate-400">
-            Kapasitas kertas: <strong>{{ gridLayout.maxPerSheet }} kartu</strong> ({{ gridLayout.cols }} kolom × {{ gridLayout.rows }} baris).
-          </p>
+          <div
+            v-if="cardSlots.overflow > 0"
+            class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-200"
+          >
+            Melebihi kapasitas 1 lembar kertas ({{ cardSlots.overflow }} kartu tidak muat). Kurangi jumlah salinan atau ubah ukuran kertas/orientasi.
+          </div>
+        </div>
 
-          <label class="flex cursor-pointer items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
-            <input v-model="showCropMarks" type="checkbox" class="rounded border-slate-300 text-blue-600" />
-            <span>Tampilkan tanda potong (crop marks)</span>
-          </label>
+        <!-- Daftar Antrean Multi-Kartu -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+              <CreditCard class="h-4 w-4 text-blue-600 dark:text-blue-400" />
+              <span>Daftar Kartu ({{ cards.length }})</span>
+            </h3>
+            <button
+              type="button"
+              @click="addCardSlot"
+              class="inline-flex items-center gap-1.5 rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 dark:bg-blue-950/70 dark:text-blue-300 dark:hover:bg-blue-900/60"
+            >
+              <Plus class="h-3.5 w-3.5" />
+              Tambah Kartu
+            </button>
+          </div>
+
+          <div
+            v-for="(card, idx) in cards"
+            :key="card.id"
+            class="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+          >
+            <!-- Header Kartu: Nama + Qty + Hapus -->
+            <div class="flex items-center gap-2">
+              <input
+                v-model="card.label"
+                type="text"
+                :placeholder="`Kartu #${idx + 1}`"
+                class="flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              />
+              <div class="flex items-center gap-1">
+                <span class="text-[11px] text-slate-500 dark:text-slate-400">Qty:</span>
+                <input
+                  v-model.number="card.qty"
+                  type="number"
+                  min="1"
+                  class="w-14 rounded-lg border border-slate-300 bg-white px-2 py-1 text-center text-xs font-semibold dark:border-slate-700 dark:bg-slate-800"
+                />
+              </div>
+              <button
+                type="button"
+                @click="removeCardSlot(card.id)"
+                class="rounded-lg p-1.5 text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/50"
+                title="Hapus kartu ini"
+              >
+                <Trash2 class="h-4 w-4" />
+              </button>
+            </div>
+
+            <!-- Grid Upload Depan & Belakang -->
+            <div class="grid gap-2.5" :class="isDuplex ? 'grid-cols-2' : 'grid-cols-1'">
+              <!-- Depan -->
+              <div class="space-y-1">
+                <span class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Depan</span>
+                <div
+                  v-if="!card.frontUrl"
+                  class="relative flex h-24 flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 p-2 text-center hover:border-blue-400 dark:border-slate-700 dark:bg-slate-800/50"
+                >
+                  <Loader2 v-if="isLoadingFile" class="h-4 w-4 animate-spin text-blue-500" />
+                  <Upload v-else class="mb-1 h-4 w-4 text-slate-400" />
+                  <span class="text-[10px] font-medium text-slate-600 dark:text-slate-300">
+                    Gambar / PDF
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*,.pdf"
+                    :disabled="isLoadingFile"
+                    class="absolute inset-0 cursor-pointer opacity-0"
+                    @change="handleFileUpload(card, 'front', $event)"
+                  />
+                </div>
+                <div
+                  v-else
+                  class="overflow-hidden rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800"
+                >
+                  <img :src="card.frontUrl" alt="Depan" class="h-20 w-full bg-white object-contain p-1" />
+                  <div class="flex items-center gap-1 p-1.5">
+                    <button
+                      type="button"
+                      @click="openPerspectiveEditor(card.id, 'front')"
+                      class="flex flex-1 items-center justify-center gap-1 rounded-md bg-blue-50 px-1.5 py-1 text-[10px] font-medium text-blue-700 hover:bg-blue-100 dark:bg-blue-950/70 dark:text-blue-300"
+                    >
+                      <ScanLine class="h-3 w-3" />
+                      Perspektif
+                    </button>
+                    <button
+                      type="button"
+                      @click="clearSide(card, 'front')"
+                      class="rounded-md p-1 text-red-600 hover:bg-red-50 dark:text-red-400"
+                    >
+                      <Trash2 class="h-3 w-3" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Belakang -->
+              <div v-if="isDuplex" class="space-y-1">
+                <span class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Belakang</span>
+                <div
+                  v-if="!card.backUrl"
+                  class="relative flex h-24 flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 p-2 text-center hover:border-blue-400 dark:border-slate-700 dark:bg-slate-800/50"
+                >
+                  <Loader2 v-if="isLoadingFile" class="h-4 w-4 animate-spin text-blue-500" />
+                  <Upload v-else class="mb-1 h-4 w-4 text-slate-400" />
+                  <span class="text-[10px] font-medium text-slate-600 dark:text-slate-300">
+                    Gambar / PDF
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*,.pdf"
+                    :disabled="isLoadingFile"
+                    class="absolute inset-0 cursor-pointer opacity-0"
+                    @change="handleFileUpload(card, 'back', $event)"
+                  />
+                </div>
+                <div
+                  v-else
+                  class="overflow-hidden rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800"
+                >
+                  <img :src="card.backUrl" alt="Belakang" class="h-20 w-full bg-white object-contain p-1" />
+                  <div class="flex items-center gap-1 p-1.5">
+                    <button
+                      type="button"
+                      @click="openPerspectiveEditor(card.id, 'back')"
+                      class="flex flex-1 items-center justify-center gap-1 rounded-md bg-blue-50 px-1.5 py-1 text-[10px] font-medium text-blue-700 hover:bg-blue-100 dark:bg-blue-950/70 dark:text-blue-300"
+                    >
+                      <ScanLine class="h-3 w-3" />
+                      Perspektif
+                    </button>
+                    <button
+                      type="button"
+                      @click="clearSide(card, 'back')"
+                      class="rounded-md p-1 text-red-600 hover:bg-red-50 dark:text-red-400"
+                    >
+                      <Trash2 class="h-3 w-3" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
       <!-- PANEL KANAN: Pratinjau Lembar Kertas N-Up Duplex -->
-      <div class="space-y-3 lg:col-span-8">
-        <!-- Tab Depan / Belakang -->
+      <div class="space-y-3 lg:col-span-7">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="inline-flex rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900">
             <button
@@ -512,10 +656,9 @@ const exportToPdf = () => {
               maxWidth: isPaperLandscape ? '680px' : '480px',
             }"
           >
-            <!-- Grid Slot Kartu -->
             <div
               v-for="slot in previewSide === 'front' ? cardSlots.front : cardSlots.back"
-              :key="`${previewSide}-${slot.index}`"
+              :key="`${previewSide}-${slot.slotIndex}`"
               class="absolute overflow-hidden border border-dashed border-slate-300"
               :style="{
                 left: `${(slot.x / paperSize.w) * 100}%`,
@@ -525,22 +668,23 @@ const exportToPdf = () => {
               }"
             >
               <img
-                v-if="previewSide === 'front' && frontUrl"
-                :src="frontUrl"
-                alt="Kartu Depan"
+                v-if="previewSide === 'front' && slot.frontUrl"
+                :src="slot.frontUrl"
+                :alt="slot.label"
                 class="h-full w-full object-fill"
               />
               <img
-                v-else-if="previewSide === 'back' && backUrl"
-                :src="backUrl"
-                alt="Kartu Belakang"
+                v-else-if="previewSide === 'back' && slot.backUrl"
+                :src="slot.backUrl"
+                :alt="slot.label"
                 class="h-full w-full object-fill"
               />
               <div
                 v-else
-                class="flex h-full w-full items-center justify-center bg-slate-50 text-[10px] text-slate-400"
+                class="flex h-full w-full flex-col items-center justify-center bg-slate-50 px-1 text-center text-[9px] text-slate-400"
               >
-                {{ previewSide === 'front' ? `Depan #${slot.index + 1}` : `Belakang #${slot.index + 1}` }}
+                <span class="truncate max-w-full font-medium">{{ slot.label }}</span>
+                <span>{{ previewSide === 'front' ? `Depan #${slot.copyIndex}` : `Belakang #${slot.copyIndex}` }}</span>
               </div>
             </div>
           </div>
@@ -550,13 +694,13 @@ const exportToPdf = () => {
 
     <!-- Modal Koreksi Perspektif -->
     <PerspectiveEditor
-      v-if="editingSide"
-      :image-src="editingSide === 'front' ? frontRaw : backRaw"
+      v-if="editingTarget && activeEditingCard"
+      :image-src="editingTarget.side === 'front' ? activeEditingCard.frontRaw : activeEditingCard.backRaw"
       :card-width-mm="cardWidthMm"
       :card-height-mm="cardHeightMm"
-      :title="editingSide === 'front' ? 'Koreksi Perspektif - Sisi Depan' : 'Koreksi Perspektif - Sisi Belakang'"
+      :title="`Koreksi Perspektif - ${activeEditingCard.label} (${editingTarget.side === 'front' ? 'Depan' : 'Belakang'})`"
       @apply="onApplyPerspective"
-      @cancel="editingSide = null"
+      @cancel="editingTarget = null"
     />
   </div>
 </template>
