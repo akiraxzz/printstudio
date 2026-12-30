@@ -86,7 +86,6 @@ const addCardSlot = () => {
 
 const removeCardSlot = (cardId) => {
   if (cards.value.length === 1) {
-    // Jika tinggal 1 kartu, cukup kosongkan gambarnya
     const c = cards.value[0]
     c.frontRaw = ''
     c.frontUrl = ''
@@ -190,7 +189,6 @@ const paperSize = computed(() => {
 })
 
 // Hitung jumlah kolom & baris yang muat pada 1 lembar kertas
-// Hitung jumlah kolom & baris yang muat pada 1 lembar kertas
 const gridLayout = computed(() => {
   const mx = Math.max(0, Number(marginXmm.value) || 0)
   const my = Math.max(0, Number(marginYmm.value) || 0)
@@ -212,6 +210,7 @@ const gridLayout = computed(() => {
 
   return { cols, rows, maxPerSheet, cw, ch, gap, startX, startY }
 })
+
 // Bentangkan seluruh antrean kartu sesuai masing-masing qty
 const expandedQueue = computed(() => {
   const list = []
@@ -380,7 +379,8 @@ const exportToPdf = () => {
             </button>
           </div>
 
-         <div class="grid grid-cols-2 gap-2">
+          <!-- Ukuran Kartu -->
+          <div class="grid grid-cols-2 gap-2">
             <div>
               <label class="mb-1 block text-[11px] text-slate-500 dark:text-slate-400">Lebar Kartu (mm)</label>
               <input
@@ -389,7 +389,7 @@ const exportToPdf = () => {
                 step="0.1"
                 min="20"
                 @input="selectedCardPreset = 'custom'"
-                class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
+                class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
               />
             </div>
             <div>
@@ -400,11 +400,12 @@ const exportToPdf = () => {
                 step="0.1"
                 min="20"
                 @input="selectedCardPreset = 'custom'"
-                class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
+                class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
               />
             </div>
           </div>
 
+          <!-- Margin Samping, Margin Atas/Bawah, dan Gap -->
           <div class="grid grid-cols-3 gap-2">
             <div>
               <label class="mb-1 block text-[11px] text-slate-500 dark:text-slate-400">Margin Samping</label>
@@ -426,25 +427,6 @@ const exportToPdf = () => {
             </div>
             <div>
               <label class="mb-1 block text-[11px] text-slate-500 dark:text-slate-400">Jarak / Gap (mm)</label>
-              <input
-                v-model.number="gapMm"
-                type="number"
-                min="0"
-                class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
-              />
-            </div>
-          </div>
-            <div>
-              <label class="mb-1 block text-[11px] text-slate-500 dark:text-slate-400">Margin</label>
-              <input
-                v-model.number="marginMm"
-                type="number"
-                min="0"
-                class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
-              />
-            </div>
-            <div>
-              <label class="mb-1 block text-[11px] text-slate-500 dark:text-slate-400">Gap</label>
               <input
                 v-model.number="gapMm"
                 type="number"
@@ -717,7 +699,7 @@ const exportToPdf = () => {
                 v-else
                 class="flex h-full w-full flex-col items-center justify-center bg-slate-50 px-1 text-center text-[9px] text-slate-400"
               >
-                <span class="truncate max-w-full font-medium">{{ slot.label }}</span>
+                <span class="max-w-full truncate font-medium">{{ slot.label }}</span>
                 <span>{{ previewSide === 'front' ? `Depan #${slot.copyIndex}` : `Belakang #${slot.copyIndex}` }}</span>
               </div>
             </div>
@@ -736,4 +718,5 @@ const exportToPdf = () => {
       @apply="onApplyPerspective"
       @cancel="editingTarget = null"
     />
+  </div>
 </template>
