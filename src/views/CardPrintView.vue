@@ -39,7 +39,8 @@ const cardHeightMm = ref(53.98)
 
 const selectedPaperId = ref('a4')
 const isPaperLandscape = ref(false)
-const marginMm = ref(10)
+const marginXmm = ref(5)  // Margin samping (kiri & kanan)
+const marginYmm = ref(10) // Margin atas & bawah
 const gapMm = ref(4)
 const isDuplex = ref(true)
 const showCropMarks = ref(true)
@@ -189,9 +190,12 @@ const paperSize = computed(() => {
 })
 
 // Hitung jumlah kolom & baris yang muat pada 1 lembar kertas
+// Hitung jumlah kolom & baris yang muat pada 1 lembar kertas
 const gridLayout = computed(() => {
-  const availW = paperSize.value.w - marginMm.value * 2
-  const availH = paperSize.value.h - marginMm.value * 2
+  const mx = Math.max(0, Number(marginXmm.value) || 0)
+  const my = Math.max(0, Number(marginYmm.value) || 0)
+  const availW = paperSize.value.w - mx * 2
+  const availH = paperSize.value.h - my * 2
   const cw = Math.max(10, Number(cardWidthMm.value) || 85.6)
   const ch = Math.max(10, Number(cardHeightMm.value) || 53.98)
   const gap = Math.max(0, Number(gapMm.value) || 0)
@@ -208,7 +212,6 @@ const gridLayout = computed(() => {
 
   return { cols, rows, maxPerSheet, cw, ch, gap, startX, startY }
 })
-
 // Bentangkan seluruh antrean kartu sesuai masing-masing qty
 const expandedQueue = computed(() => {
   const list = []
@@ -377,9 +380,9 @@ const exportToPdf = () => {
             </button>
           </div>
 
-          <div class="grid grid-cols-4 gap-2">
+         <div class="grid grid-cols-2 gap-2">
             <div>
-              <label class="mb-1 block text-[11px] text-slate-500 dark:text-slate-400">L (mm)</label>
+              <label class="mb-1 block text-[11px] text-slate-500 dark:text-slate-400">Lebar Kartu (mm)</label>
               <input
                 v-model.number="cardWidthMm"
                 type="number"
@@ -390,7 +393,7 @@ const exportToPdf = () => {
               />
             </div>
             <div>
-              <label class="mb-1 block text-[11px] text-slate-500 dark:text-slate-400">T (mm)</label>
+              <label class="mb-1 block text-[11px] text-slate-500 dark:text-slate-400">Tinggi Kartu (mm)</label>
               <input
                 v-model.number="cardHeightMm"
                 type="number"
@@ -400,6 +403,37 @@ const exportToPdf = () => {
                 class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
               />
             </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2">
+            <div>
+              <label class="mb-1 block text-[11px] text-slate-500 dark:text-slate-400">Margin Samping</label>
+              <input
+                v-model.number="marginXmm"
+                type="number"
+                min="0"
+                class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
+              />
+            </div>
+            <div>
+              <label class="mb-1 block text-[11px] text-slate-500 dark:text-slate-400">Margin Atas/Bawah</label>
+              <input
+                v-model.number="marginYmm"
+                type="number"
+                min="0"
+                class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
+              />
+            </div>
+            <div>
+              <label class="mb-1 block text-[11px] text-slate-500 dark:text-slate-400">Jarak / Gap (mm)</label>
+              <input
+                v-model.number="gapMm"
+                type="number"
+                min="0"
+                class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
+              />
+            </div>
+          </div>
             <div>
               <label class="mb-1 block text-[11px] text-slate-500 dark:text-slate-400">Margin</label>
               <input
