@@ -736,5 +736,4 @@ const exportToPdf = () => {
       @apply="onApplyPerspective"
       @cancel="editingTarget = null"
     />
-  </div>
 </template>
