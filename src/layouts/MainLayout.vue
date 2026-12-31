@@ -1,181 +1,133 @@
 <script setup>
-import { ref, computed, onMounted, watch } from 'vue'
-import { useRoute } from 'vue-router'
-import {
-  LayoutGrid,
-  UserSquare2,
-  CreditCard,
-  FileStack,
-  BookOpen,
-  Printer,
-  Menu,
-  X,
-  Moon,
-  Sun,
-} from 'lucide-vue-next'
-import PrintIllustrations from '../components/PrintIllustrations.vue'
+import { ref, onMounted } from 'vue'
+import { RouterLink, RouterView, useRoute } from 'vue-router'
+import { Menu, X, Sun, Moon, LayoutDashboard, Image as ImageIcon, Printer, CreditCard, FileText, BookOpen } from 'lucide-vue-next'
 
 const route = useRoute()
-const isMobileMenuOpen = ref(false)
+const isSidebarOpen = ref(false)
 const isDark = ref(false)
 
-const navItems = [
-  { to: '/', label: 'Beranda', icon: LayoutGrid },
-  { to: '/pasfoto', label: 'Pasfoto', icon: UserSquare2 },
-  { to: '/kartu', label: 'Cetak Kartu', icon: CreditCard },
-  { to: '/dokumen', label: 'Manajemen Dokumen', icon: FileStack },
-  { to: '/booklet', label: 'Cetak Booklet', icon: BookOpen },
+const menuItems = [
+  { name: 'Beranda', path: '/', icon: LayoutDashboard },
+  { name: 'Pasfoto', path: '/pasfoto', icon: ImageIcon },
+  { name: 'Cetak Kartu', path: '/kartu', icon: CreditCard },
+  { name: 'Manajemen Dokumen', path: '/dokumen', icon: FileText },
+  { name: 'Cetak Booklet', path: '/booklet', icon: BookOpen },
 ]
-
-const currentTitle = computed(() => {
-  const match = navItems.find((item) => item.to === route.path)
-  return match ? match.label : 'Print Studio'
-})
-
-const isActive = (path) => route.path === path
-
-const applyTheme = (dark) => {
-  if (dark) {
+const toggleDarkMode = () => {
+  isDark.value = !isDark.value
+  if (isDark.value) {
     document.documentElement.classList.add('dark')
+    localStorage.setItem('theme', 'dark')
   } else {
     document.documentElement.classList.remove('dark')
+    localStorage.setItem('theme', 'light')
   }
 }
 
-const toggleTheme = () => {
-  isDark.value = !isDark.value
-  localStorage.setItem('theme', isDark.value ? 'dark' : 'light')
-  applyTheme(isDark.value)
+const closeSidebar = () => {
+  isSidebarOpen.value = false
 }
 
 onMounted(() => {
-  const saved = localStorage.getItem('theme')
-  isDark.value = saved === 'dark'
-  applyTheme(isDark.value)
-})
-
-watch(
-  () => route.path,
-  () => {
-    isMobileMenuOpen.value = false
+  const savedTheme = localStorage.getItem('theme')
+  if (savedTheme === 'dark') {
+    isDark.value = true
+    document.documentElement.classList.add('dark')
+  } else {
+    isDark.value = false
+    document.documentElement.classList.remove('dark')
   }
-)
+})
 </script>
 
 <template>
-  <div class="h-screen w-full overflow-hidden flex bg-[var(--studio-shell)] text-[var(--studio-ink)]">
-    <!-- Overlay Mobile -->
+  <!-- Wrapper utama dikunci setinggi layar -->
+  <div class="flex h-screen overflow-hidden bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100">
+    
+    <!-- Overlay gelap untuk mobile -->
     <div
-      v-if="isMobileMenuOpen"
-      @click="isMobileMenuOpen = false"
-      class="fixed inset-0 z-30 bg-[#182238]/50 backdrop-blur-[2px] md:hidden"
-    />
+      v-if="isSidebarOpen"
+      @click="closeSidebar"
+      class="fixed inset-0 z-30 bg-black/50 transition-opacity md:hidden"
+    ></div>
 
-    <!-- Sidebar Teal -->
+    <!-- Sidebar (diam di desktop, slide drawer di mobile) -->
     <aside
-      :class="[
-        'fixed md:static inset-y-0 left-0 z-40 w-64 shrink-0 flex flex-col justify-between bg-[var(--studio-shell)] text-white transition-transform duration-200 ease-out md:translate-x-0',
-        isMobileMenuOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full',
-      ]"
+      :class="isSidebarOpen ? 'translate-x-0' : '-translate-x-full'"
+      class="fixed inset-y-0 left-0 z-40 flex h-full w-64 shrink-0 flex-col overflow-y-auto border-r border-slate-200 bg-white transition-transform duration-200 ease-in-out dark:border-slate-800 dark:bg-slate-900 md:static md:translate-x-0"
     >
-      <div class="flex flex-col min-h-0">
-        <!-- Brand -->
-        <div class="h-16 px-5 flex items-center justify-between">
-          <RouterLink to="/" class="flex items-center gap-2.5">
-            <span class="w-9 h-9 rounded-xl bg-[#F6D265] text-[#182238] flex items-center justify-center shadow-sm">
-              <Printer class="w-5 h-5" />
-            </span>
-            <div class="leading-tight">
-              <div class="font-bold text-base tracking-tight text-white">Print Studio</div>
-              <div class="text-[11px] text-white/75">Workshop Percetakan</div>
-            </div>
-          </RouterLink>
-          <button
-            type="button"
-            @click="isMobileMenuOpen = false"
-            class="md:hidden p-1.5 rounded-lg text-white/80 hover:bg-white/15"
-            aria-label="Tutup menu"
-          >
-            <X class="w-5 h-5" />
-          </button>
+      <!-- Logo / Brand -->
+      <div class="flex h-16 shrink-0 items-center justify-between border-b border-slate-200 px-6 dark:border-slate-800">
+        <div class="flex items-center gap-2.5 font-bold text-lg tracking-tight text-blue-600 dark:text-blue-400">
+          <Printer class="h-6 w-6" />
+          <span>Print Studio</span>
         </div>
-
-        <!-- Navigasi -->
-        <nav class="mt-4 pl-4 pr-3 md:pr-0 space-y-1.5">
-          <RouterLink
-            v-for="item in navItems"
-            :key="item.to"
-            :to="item.to"
-            :class="[
-              'flex items-center gap-3 px-4 py-2.5 text-sm font-semibold transition-colors',
-              isActive(item.to)
-                ? 'studio-nav-active rounded-xl md:rounded-r-none bg-[var(--studio-panel)] text-[var(--studio-ink)]'
-                : 'rounded-xl text-white/85 hover:text-white hover:bg-white/12',
-            ]"
-          >
-            <component
-              :is="item.icon"
-              :class="[
-                'w-[18px] h-[18px] shrink-0',
-                isActive(item.to) ? 'text-[#1A938C] dark:text-[#7CE0D3]' : 'text-white/85',
-              ]"
-            />
-            <span class="truncate">{{ item.label }}</span>
-          </RouterLink>
-        </nav>
+        <button
+          @click="closeSidebar"
+          class="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800 md:hidden"
+          aria-label="Tutup menu"
+        >
+          <X class="h-5 w-5" />
+        </button>
       </div>
 
-      <!-- Kartu Ilustrasi SVG Bawah Sidebar -->
-      <div class="p-4 pt-2">
-        <div class="rounded-2xl bg-[var(--studio-shell-dark)] p-3.5 text-center border border-white/10">
-          <PrintIllustrations name="printer" class="w-full max-w-[132px] h-auto mx-auto -mt-1" />
-          <p class="mt-1.5 text-xs font-bold text-white">Siap Cetak 300 DPI</p>
-          <p class="mt-0.5 text-[11px] leading-snug text-white/75">
-            Semua proses berjalan lokal di browser — cepat &amp; aman.
-          </p>
-          <RouterLink
-            to="/pasfoto"
-            class="mt-2.5 inline-flex items-center justify-center w-full py-1.5 rounded-full bg-[#F6D265] hover:bg-[#f2c646] text-[#182238] text-xs font-bold transition-colors"
-          >
-            Mulai Kerja
-          </RouterLink>
-        </div>
-      </div>
+      <!-- Navigasi Menu -->
+      <nav class="flex-1 space-y-1 p-4">
+        <RouterLink
+          v-for="item in menuItems"
+          :key="item.path"
+          :to="item.path"
+          @click="closeSidebar"
+          class="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors"
+          :class="
+            route.path === item.path
+              ? 'bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400'
+              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-slate-100'
+          "
+        >
+          <component :is="item.icon" class="h-5 w-5 shrink-0" />
+          <span>{{ item.name }}</span>
+        </RouterLink>
+      </nav>
     </aside>
 
-    <!-- Panel Konten Utama (Rounded Left seperti inspirasi) -->
-    <div class="flex-1 min-w-0 flex flex-col md:my-2.5 md:mr-2.5 bg-[var(--studio-panel)] md:rounded-[28px] overflow-hidden shadow-xl">
-      <!-- Header Kompak -->
-      <header class="h-14 shrink-0 sticky top-0 z-20 px-4 md:px-7 flex items-center justify-between gap-3 bg-[var(--studio-panel)]/95 backdrop-blur border-b border-slate-100 dark:border-slate-800">
-        <div class="flex items-center gap-3 min-w-0">
+    <!-- Kolom kanan (Header + Konten Utama) -->
+    <div class="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
+      
+      <!-- Header atas tetap sticky -->
+      <header
+        class="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-4 dark:border-slate-800 dark:bg-slate-900 md:px-6"
+      >
+        <div class="flex items-center gap-3">
           <button
-            type="button"
-            @click="isMobileMenuOpen = true"
-            class="md:hidden p-2 -ml-1 rounded-xl text-[var(--studio-ink)] hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
+            @click="isSidebarOpen = true"
+            class="rounded-lg p-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 md:hidden"
             aria-label="Buka menu"
           >
-            <Menu class="w-5 h-5" />
+            <Menu class="h-5 w-5" />
           </button>
-          <h1 class="text-base md:text-lg font-extrabold tracking-tight truncate">
-            {{ currentTitle }}
+          <h1 class="text-base font-semibold md:text-lg">
+            {{ menuItems.find((m) => m.path === route.path)?.name || 'Print Studio' }}
           </h1>
         </div>
 
+        <!-- Toggle Dark Mode -->
         <button
-          type="button"
-          @click="toggleTheme"
-          class="shrink-0 whitespace-nowrap inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-[var(--studio-aqua)]/45 hover:bg-[var(--studio-aqua)] text-[var(--studio-ink)] transition-colors cursor-pointer"
+          @click="toggleDarkMode"
+          class="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
         >
-          <Sun v-if="isDark" class="w-3.5 h-3.5 text-[#F6D265]" />
-          <Moon v-else class="w-3.5 h-3.5 text-[#1A938C]" />
-          <span>{{ isDark ? 'Terang' : 'Gelap' }}</span>
+          <Sun v-if="isDark" class="h-4 w-4 text-amber-400" />
+          <Moon v-else class="h-4 w-4 text-slate-600" />
+          <span class="hidden sm:inline">{{ isDark ? 'Terang' : 'Gelap' }}</span>
         </button>
       </header>
 
-      <!-- Area Scroll Konten -->
-      <main class="flex-1 overflow-y-auto overflow-x-hidden p-4 md:p-6">
+      <!-- Area konten yang bisa di-scroll -->
+      <main class="flex-1 overflow-y-auto p-4 md:p-6">
         <RouterView />
       </main>
     </div>
+
   </div>
 </template>
